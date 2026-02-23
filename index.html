@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Just For Cheer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Sarabun:wght@300;400&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --cream: #f5f0e8;
+      --warm: #e8ddd0;
+      --ink: #2c2416;
+      --faded: #8c7b6a;
+      --accent: #c4956a;
+      --paper: #faf7f2;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--cream);
+      font-family: 'Sarabun', sans-serif;
+      font-weight: 300;
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 1000;
+      opacity: 0.5;
+    }
+
+    /* ─── MUSIC PLAYER ─── */
+    #music-player {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    /* Toggle button */
+    #player-toggle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(196,149,106,0.5);
+      background: rgba(44,36,22,0.85);
+      backdrop-filter: blur(12px);
+      color: var(--accent);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      opacity: 0;
+      animation: fadeUp 0.8s 1.2s forwards;
+    }
+    #player-toggle:hover {
+      border-color: var(--accent);
+      background: rgba(44,36,22,0.98);
+    }
+    #player-toggle svg { transition: transform 0.4s ease; }
+    #player-toggle.hidden-mode svg { transform: rotate(180deg); }
+
+    .player-card {
+      background: rgba(44,36,22,0.9);
+      backdrop-filter: blur(12px);
+      border-radius: 16px;
+      padding: 14px 18px;
+      color: var(--cream);
+      width: 220px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+      border: 1px solid rgba(196,149,106,0.2);
+      opacity: 0;
+      transform: translateY(10px);
+      animation: fadeUp 0.8s 1s forwards;
+      max-height: 300px;
+      overflow: hidden;
+      transition: max-height 0.45s cubic-bezier(0.4,0,0.2,1),
+                  opacity 0.35s ease,
+                  padding 0.35s ease,
+                  transform 0.35s ease;
+    }
+
+    .player-card.collapsed {
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .player-song {
+      font-family: 'Playfair Display', serif;
+      font-size: 12px;
+      color: var(--accent);
+      margin-bottom: 2px;
+      letter-spacing: 0.05em;
+    }
+
+    .player-artist {
+      font-size: 10px;
+      color: rgba(245,240,232,0.5);
+      margin-bottom: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .player-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #play-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s;
+      flex-shrink: 0;
+    }
+
+    #play-btn:hover { background: var(--accent); color: var(--ink); }
+
+    .waveform {
+      flex: 1;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .wave-bar {
+      width: 3px;
+      background: var(--accent);
+      border-radius: 2px;
+      opacity: 0.4;
+      transform-origin: bottom;
+      animation: none;
+      height: 4px;
+      transition: height 0.1s;
+    }
+
+    .wave-bar.playing {
+      opacity: 0.8;
+      animation: wave var(--dur, 0.8s) ease-in-out infinite alternate;
+    }
+
+    @keyframes wave {
+      from { height: 4px; }
+      to { height: var(--h, 20px); }
+    }
+
+    .volume-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .volume-wrap svg { opacity: 0.5; flex-shrink: 0; }
+
+    #volume {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 2px;
+      background: rgba(245,240,232,0.2);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    #volume::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    /* ─── MAIN LAYOUT ─── */
+    .site-header {
+      text-align: center;
+      padding: 80px 24px 40px;
+      opacity: 0;
+      animation: fadeUp 1s 0.3s forwards;
+    }
+
+    .site-header .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--faded);
+      margin-bottom: 16px;
+    }
+
+    .site-header h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2.4rem, 6vw, 4rem);
+      font-weight: 400;
+      color: var(--ink);
+      line-height: 1.15;
+      margin-bottom: 16px;
+    }
+
+    .site-header h1 em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .site-header .subtitle {
+      font-size: 14px;
+      color: var(--faded);
+      letter-spacing: 0.05em;
+    }
+
+    .divider {
+      width: 60px;
+      height: 1px;
+      background: var(--accent);
+      margin: 24px auto;
+      opacity: 0.5;
+    }
+
+    /* ─── CHAPTER NAV ─── */
+    .chapter-nav {
+      display: flex;
+      justify-content: center;
+      gap: 0;
+      margin: 0 auto 60px;
+      max-width: 480px;
+      padding: 0 24px;
+      opacity: 0;
+      animation: fadeUp 1s 0.5s forwards;
+    }
+
+    .chapter-dot {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .chapter-dot:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      width: 100%;
+      height: 1px;
+      background: var(--warm);
+    }
+
+    .dot-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid var(--warm);
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: var(--faded);
+      transition: all 0.4s;
+      position: relative;
+      z-index: 1;
+    }
+
+    .chapter-dot.active .dot-circle {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--paper);
+    }
+
+    .dot-label {
+      font-size: 10px;
+      color: var(--faded);
+      letter-spacing: 0.08em;
+      text-align: center;
+      text-transform: uppercase;
+    }
+
+    .chapter-dot.active .dot-label { color: var(--accent); }
+
+    /* ─── CHAPTERS ─── */
+    .chapters-wrap {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 0 24px 100px;
+      position: relative;
+    }
+
+    .chapter {
+      display: none;
+      opacity: 0;
+      transform: translateX(40px);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+    }
+
+    .chapter.active {
+      display: block;
+    }
+
+    .chapter.visible {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .chapter-inner {
+      background: var(--paper);
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 2px 40px rgba(44,36,22,0.08), 0 1px 3px rgba(44,36,22,0.05);
+      border: 1px solid rgba(196,149,106,0.15);
+    }
+
+    .chapter-image {
+      width: 100%;
+      aspect-ratio: 16/10;
+      object-fit: cover;
+      display: block;
+      filter: sepia(10%) saturate(90%);
+    }
+
+    /* Placeholder when no image */
+    .chapter-image-placeholder {
+      width: 100%;
+      aspect-ratio: 16/10;
+      background: linear-gradient(135deg, var(--warm) 0%, var(--cream) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chapter-image-placeholder span {
+      font-size: 12px;
+      color: var(--faded);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .chapter-body {
+      padding: 40px 48px 48px;
+    }
+
+    .chapter-tag {
+      font-size: 10px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    .chapter-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(1.4rem, 3vw, 2rem);
+      font-weight: 400;
+      color: var(--ink);
+      line-height: 1.3;
+      margin-bottom: 24px;
+    }
+
+    .chapter-text {
+      font-size: 15px;
+      line-height: 1.9;
+      color: #4a3f32;
+      letter-spacing: 0.02em;
+    }
+
+    .chapter-text p + p { margin-top: 16px; }
+
+    /* ─── NAV BUTTONS ─── */
+    .nav-buttons {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 40px;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid var(--warm);
+      color: var(--faded);
+      padding: 10px 24px;
+      font-family: 'Sarabun', sans-serif;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.3s;
+      border-radius: 2px;
+    }
+
+    .nav-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.2;
+      cursor: not-allowed;
+    }
+
+    .nav-btn.primary {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .chapter-counter {
+      font-size: 11px;
+      color: var(--faded);
+      letter-spacing: 0.1em;
+    }
+
+    /* ─── FOOTER ─── */
+    footer {
+      text-align: center;
+      padding: 40px 24px;
+      font-size: 11px;
+      color: var(--faded);
+      letter-spacing: 0.1em;
+      border-top: 1px solid var(--warm);
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* ─── PROGRESS BAR ─── */
+    .progress-wrap {
+      margin-top: 12px;
+    }
+
+    .progress-track {
+      position: relative;
+      height: 4px;
+      background: rgba(245,240,232,0.15);
+      border-radius: 4px;
+      cursor: pointer;
+      overflow: visible;
+    }
+
+    .progress-track:hover { background: rgba(245,240,232,0.25); }
+
+    .progress-fill {
+      position: absolute;
+      left: 0; top: 0;
+      height: 100%;
+      background: linear-gradient(90deg, rgba(196,149,106,0.6), var(--accent));
+      border-radius: 4px;
+      pointer-events: none;
+      transition: width 0.3s linear;
+    }
+
+    .progress-thumb {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 0 6px rgba(196,149,106,0.6);
+      transition: left 0.3s linear;
+    }
+
+    .progress-markers { position: absolute; inset: 0; pointer-events: none; }
+
+    .progress-chapter-mark {
+      position: absolute;
+      top: -3px;
+      width: 2px;
+      height: 10px;
+      background: rgba(245,240,232,0.3);
+      border-radius: 1px;
+      transform: translateX(-50%);
+      transition: background 0.4s;
+    }
+
+    .progress-chapter-mark.passed {
+      background: rgba(196,149,106,0.5);
+    }
+
+    .progress-times {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      font-size: 9px;
+      color: rgba(245,240,232,0.4);
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 600px) {
+      .chapter-body { padding: 28px 24px 36px; }
+      #music-player { bottom: 16px; right: 16px; }
+      .player-card { width: 190px; }
+    }
+
+    /* ─── ENTRY OVERLAY ─── */
+    #entry-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: var(--cream);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      cursor: pointer;
+      transition: opacity 0.9s ease, visibility 0.9s ease;
+    }
+
+    #entry-overlay.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .overlay-grain {
+      position: absolute;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.06'/%3E%3C/svg%3E");
+      pointer-events: none;
+    }
+
+    .overlay-content {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      position: relative;
+      z-index: 1;
+      animation: overlayFadeIn 1.2s ease forwards;
+    }
+
+    @keyframes overlayFadeIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .overlay-pre {
+      font-size: 10px;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: var(--faded);
+    }
+
+    .overlay-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2rem, 6vw, 3.5rem);
+      font-weight: 400;
+      color: var(--ink);
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .overlay-title em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .overlay-divider {
+      width: 40px;
+      height: 1px;
+      background: var(--accent);
+      opacity: 0.5;
+    }
+
+    .overlay-note {
+      font-size: 12px;
+      color: var(--faded);
+      letter-spacing: 0.08em;
+      text-align: center;
+      line-height: 1.7;
+    }
+
+    .overlay-btn {
+      margin-top: 8px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      background: transparent;
+      padding: 13px 40px;
+      font-family: 'Sarabun', sans-serif;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .overlay-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.4s ease;
+      z-index: -1;
+    }
+
+    .overlay-btn:hover::before { transform: scaleX(1); }
+    .overlay-btn:hover { color: var(--paper); }
+
+    .overlay-music-hint {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--faded);
+      opacity: 0.7;
+      letter-spacing: 0.06em;
+    }
+
+    .note-icon {
+      display: flex;
+      gap: 3px;
+      align-items: flex-end;
+    }
+    .note-icon span {
+      display: block;
+      width: 2px;
+      background: var(--faded);
+      border-radius: 1px;
+      animation: noteBar 1s ease-in-out infinite alternate;
+    }
+    .note-icon span:nth-child(1) { height: 8px; animation-delay: 0s; }
+    .note-icon span:nth-child(2) { height: 14px; animation-delay: 0.2s; }
+    .note-icon span:nth-child(3) { height: 10px; animation-delay: 0.1s; }
+    .note-icon span:nth-child(4) { height: 6px; animation-delay: 0.3s; }
+
+    @keyframes noteBar {
+      from { opacity: 0.3; }
+      to   { opacity: 0.9; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ENTRY OVERLAY -->
+<div id="entry-overlay" onclick="enterSite()">
+  <div class="overlay-grain"></div>
+  <div class="overlay-content">
+    <div class="overlay-pre">a letter, just for you</div>
+    <div class="overlay-title">บางสิ่งที่อยาก<em>บอก</em></div>
+    <div class="overlay-divider"></div>
+    <div class="overlay-note">
+      ไม่ต้องตอบกลับก็ได้<br/>แค่อยากให้รู้ว่าแอบคิดถึง(แค่แอบแหละ)
+    </div>
+    <button class="overlay-btn">เปิดจดหมาย</button>
+    <div class="overlay-music-hint">
+      <div class="note-icon">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      2K — First Love Pt.2 เพลงนี้ทำให้เชียร์วนอยู่ในหัวปุณทุกครั้งที่ฟังเลย
+    </div>
+  </div>
+</div>
+
+<!-- MUSIC PLAYER -->
+<div id="music-player">
+  <button id="player-toggle" onclick="togglePlayer()" title="ซ่อน/แสดงตัวเล่น" aria-label="Toggle player">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+      <polyline points="18,15 12,9 6,15"/>
+    </svg>
+  </button>
+  <div class="player-card">
+    <div class="player-song">First Love Pt.2</div>
+    <div class="player-artist">2K</div>
+    <div class="player-controls">
+      <button id="play-btn" onclick="togglePlay()" aria-label="Play/Pause">
+        <svg id="play-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5,3 19,12 5,21"/>
+        </svg>
+      </button>
+      <div class="waveform" id="waveform"></div>
+    </div>
+    <div class="volume-wrap">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/><path d="M15.54,8.46a5,5,0,0,1,0,7.07"/>
+      </svg>
+      <input type="range" id="volume" min="0" max="1" step="0.05" value="0.6" oninput="setVolume(this.value)"/>
+    </div>
+  </div>
+</div>
+
+<!-- HIDDEN AUDIO -->
+<!-- 
+  วางไฟล์เพลง 2K - FIRST LOVE PT.2 ชื่อ "music.mp3" ไว้ในโฟลเดอร์เดียวกัน
+  หรือแก้ไข src ด้านล่างให้ตรงกับ path ของไฟล์เพลง
+-->
+<audio id="bg-audio" loop>
+  <source src="music.mp3" type="audio/mpeg"/>
+</audio>
+
+<!-- HEADER -->
+<header class="site-header">
+  <div class="eyebrow">a letter, just for you</div>
+  <h1>บางสิ่งที่อยาก<em>บอก</em></h1>
+  <div class="divider"></div>
+  <div class="subtitle">ไม่ต้องตอบกลับก็ได้ — แค่อยากให้รู้ว่าคิดถึง</div>
+</header>
+
+<!-- CHAPTER NAV -->
+<nav class="chapter-nav">
+  <div class="chapter-dot active" onclick="goTo(0)">
+    <div class="dot-circle">I</div>
+    <div class="dot-label">Past</div>
+  </div>
+  <div class="chapter-dot" onclick="goTo(1)">
+    <div class="dot-circle">II</div>
+    <div class="dot-label">Present</div>
+  </div>
+  <div class="chapter-dot" onclick="goTo(2)">
+    <div class="dot-circle">III</div>
+    <div class="dot-label">Closure</div>
+  </div>
+</nav>
+
+<!-- CHAPTERS -->
+<div class="chapters-wrap">
+
+  <!-- Chapter 1 -->
+  <div class="chapter active" id="ch-0">
+    <div class="chapter-inner">
+      <img src="photo1.jpg" alt="Past Reflections" class="chapter-image"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"/>
+      <div class="chapter-image-placeholder" style="display:none">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#c4956a" stroke-width="1.5" opacity="0.4">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21,15 16,10 5,21"/>
+        </svg>
+        <span>photo1.jpg</span>
+      </div>
+      <div class="chapter-body">
+        <div class="chapter-tag">Past Reflections · บทที่ 1</div>
+        <h2 class="chapter-title">รักไม่จริง?</h2>
+        <div class="chapter-text">
+          <p>
+            วันนี้ก็เป็นวันที่ 21 อีกครั้ง — วันที่เคยมีความหมายสำหรับเรา<br/>
+          </p>
+          <p>
+            ตอนนั้นถึงปุณจะบอกว่าไม่ใช่ความรู้สึกของปุณจริงๆ — แต่เมื่อเวลาผ่านไป
+          </p>
+          <p>
+            ทุกสิ่งทุกอย่างก็เกิดจากความรู้สึกนั้นจริงๆ ความผูกพัน — ทำให้รักมันเกิดขึ้นมาจริงๆ
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="nav-buttons">
+      <button class="nav-btn" disabled>← ก่อนหน้า</button>
+      <span class="chapter-counter">1 / 3</span>
+      <button class="nav-btn primary" onclick="goTo(1)">ถัดไป →</button>
+    </div>
+  </div>
+
+  <!-- Chapter 2 -->
+  <div class="chapter" id="ch-1">
+    <div class="chapter-inner">
+      <img src="photo2.jpg" alt="Present Well-wishes" class="chapter-image"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"/>
+      <div class="chapter-image-placeholder" style="display:none">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#c4956a" stroke-width="1.5" opacity="0.4">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21,15 16,10 5,21"/>
+        </svg>
+        <span>photo2.jpg</span>
+      </div>
+      <div class="chapter-body">
+        <div class="chapter-tag">Present Well-wishes · บทที่ 2</div>
+        <h2 class="chapter-title">ความรู้สึก</h2>
+        <div class="chapter-text">
+          <p>
+            ความรู้สึกหลังจากนั้น เป็นสิ่งที่ยังวนอยู่ในหัวปุณตอนนี้ มันเป็นฟีลแบบไม่รู้จะหัวเราะหรือร้องไห้ดี
+          </p>
+          <p>
+            ทำไมเอาแต่คิดว่าเมื่อก่อนไม่เป็นแบบนั้น เมื่อก่อนไม่ทำแบบนี้ เสียดายจัง บางทีถ้าเราเจอกันช้ากว่านี้ — เจอกันในวันที่ปุณมีบทเรียนแบบนี้มันอาจจะดีขึ้นกว่านี้ไหมนะ
+          </p>
+          <p>
+           สุดท้ายก็แก้อะไรไม่ได้อยู่ดี — มันเกิดขึ้นไปแล้วมันผ่านไปแล้ว — แต่ยังไงในใจก็ยังอยากจะแก้ไขสิ่งที่ผ่านมาอยู่ดี
+        </div>
+      </div>
+    </div>
+    <div class="nav-buttons">
+      <button class="nav-btn" onclick="goTo(0)">← ก่อนหน้า</button>
+      <span class="chapter-counter">2 / 3</span>
+      <button class="nav-btn primary" onclick="goTo(2)">ถัดไป →</button>
+    </div>
+  </div>
+
+  <!-- Chapter 3 -->
+  <div class="chapter" id="ch-2">
+    <div class="chapter-inner">
+      <img src="photo3.jpg" alt="Final Closure" class="chapter-image"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"/>
+      <div class="chapter-image-placeholder" style="display:none">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#c4956a" stroke-width="1.5" opacity="0.4">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21,15 16,10 5,21"/>
+        </svg>
+        <span>photo3.jpg</span>
+      </div>
+      <div class="chapter-body">
+        <div class="chapter-tag">Final Closure · บทที่ 3</div>
+        <h2 class="chapter-title">ขอให้โชคดีกับทางของเธอ</h2>
+        <div class="chapter-text">
+          <p>
+            ตอนนี้เราเดินกันคนละทางแล้ว — ทางที่ปุณเลือกเดินตอนนี้มันไม่ได้แย่เลย — แอบมีความสุขกว่าเยอะในบางมุมด้วยซ้ำ
+          </p>
+          <p>
+            แต่บางเรื่องที่ผ่านเข้ามายังทำให้คิดถึงเชียร์ได้อยู่ดี — ไม่รู้จะทำยังไงกับความรู้สึกนี้ดี แต่ก็นะขอให้เชียร์ประสบความสำเร็จในทางที่เลือกนะ — ขอให้มีความสุขมากๆ กับสิ่งที่ทำอยู่ และขอให้เจอคนที่ดีๆ ที่คู่ควรกับเชียร์จริงๆ สักทีนะ
+          </p>
+          <p>
+            ขอบคุณทุกเรื่องราวที่ผ่านมา ไม่ว่าจะแย่หรือจะดี — มันก็ถือว่าเป็นประสบการณ์บทเรียนที่เราผ่านมาด้วยกัน เชียร์คงได้อะไรหลายๆอย่างปุณก็เช่นกัน
+          </p>
+          <p>
+            ไม่ว่าจะเป็นยังไง จะเหนื่อยแค่ไหน จะเจออะไรมาแค่ไหน ก็ขอให้เชียร์เข้มแข็งและผ่านมันไปได้ด้วยดีนะ จริงๆไม่รู้ว่าควรจะพูดไหม แต่ปุณอยากจะบอกว่าบางทีปุณก็อยากมีโอกาสได้คุยกันอีกสักครั้ง สักนิดก็ยังดีนะ
+          </p>
+          <p>
+            Take care of yourself, Mine star will always shine.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="nav-buttons">
+      <button class="nav-btn" onclick="goTo(1)">← ก่อนหน้า</button>
+      <span class="chapter-counter">3 / 3</span>
+      <button class="nav-btn" disabled style="opacity:0.2">จบแล้ว</button>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  with love &amp; good wishes &nbsp;·&nbsp; made just for you
+</footer>
+
+<script>
+  let current = 0;
+  const audio = document.getElementById('bg-audio');
+  const playIcon = document.getElementById('play-icon');
+  let isPlaying = false;
+
+
+  // ─── WAVEFORM BARS ───
+  const wf = document.getElementById('waveform');
+  const heights = [8,14,20,12,18,10,22,16,8,14,20,12];
+  const durs    = [0.6,0.9,0.7,1.0,0.8,0.65,0.75,0.95,0.6,0.85,0.7,0.9];
+  const delays  = [0,0.1,0.2,0.05,0.15,0.3,0.08,0.22,0.18,0.04,0.25,0.12];
+  heights.forEach((h, i) => {
+    const b = document.createElement('div');
+    b.className = 'wave-bar';
+    b.style.setProperty('--h', h + 'px');
+    b.style.setProperty('--dur', durs[i] + 's');
+    b.style.animationDelay = delays[i] + 's';
+    wf.appendChild(b);
+  });
+
+  // ─── PROGRESS BAR (inject into player-card) ───
+  const playerCard = document.querySelector('.player-card');
+  const progressHTML = `
+    <div class="progress-wrap" id="progress-wrap">
+      <div class="progress-track" id="progress-track" onclick="seekAudio(event)">
+        <div class="progress-fill" id="progress-fill"></div>
+        <div class="progress-thumb" id="progress-thumb"></div>
+      </div>
+      <div class="progress-times">
+        <span id="time-current">0:00</span>
+        <span id="time-duration">3:18</span>
+      </div>
+    </div>`;
+  playerCard.insertAdjacentHTML('beforeend', progressHTML);
+
+  // ─── FORMAT TIME ───
+  function fmt(s) {
+    if (!s || isNaN(s)) return '0:00';
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return m + ':' + String(sec).padStart(2, '0');
+  }
+
+  // Known song duration: 3:18 = 198 seconds
+  const SONG_DURATION = 198;
+
+  audio.addEventListener('loadedmetadata', () => {
+    const dur = audio.duration || SONG_DURATION;
+    document.getElementById('time-duration').textContent = fmt(dur);
+  });
+
+  // ─── TIMEUPDATE: move progress bar left → right ───
+  audio.addEventListener('timeupdate', () => {
+    const cur = audio.currentTime;
+    const dur = (audio.duration && !isNaN(audio.duration)) ? audio.duration : SONG_DURATION;
+    const pct = Math.min(100, (cur / dur) * 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-thumb').style.left = pct + '%';
+    document.getElementById('time-current').textContent = fmt(cur);
+  });
+
+  // ─── SEEK on click ───
+  function seekAudio(e) {
+    const track = document.getElementById('progress-track');
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audio.currentTime = ratio * audio.duration;
+  }
+
+  // ─── PLAY / PAUSE ───
+  function togglePlay() {
+    if (isPlaying) {
+      audio.pause();
+      isPlaying = false;
+      playIcon.innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+      document.querySelectorAll('.wave-bar').forEach(b => b.classList.remove('playing'));
+    } else {
+      audio.play().catch(() => {});
+      isPlaying = true;
+      playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+      document.querySelectorAll('.wave-bar').forEach(b => b.classList.add('playing'));
+    }
+  }
+
+  function setVolume(v) { audio.volume = v; }
+  audio.volume = 0.6;
+
+  // ─── GO TO CHAPTER ───
+  function goTo(idx) {
+    if (idx === current) return;
+    const prev = document.getElementById('ch-' + current);
+    prev.classList.remove('visible');
+    setTimeout(() => {
+      prev.classList.remove('active');
+      current = idx;
+      const next = document.getElementById('ch-' + current);
+      next.classList.add('active');
+      requestAnimationFrame(() => requestAnimationFrame(() => next.classList.add('visible')));
+      document.querySelectorAll('.chapter-dot').forEach((d, i) => {
+        d.classList.toggle('active', i === idx);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 400);
+  }
+
+  // ─── TOGGLE PLAYER ───
+  let playerVisible = true;
+  function togglePlayer() {
+    playerVisible = !playerVisible;
+    const card = document.querySelector('.player-card');
+    const btn  = document.getElementById('player-toggle');
+    card.classList.toggle('collapsed', !playerVisible);
+    btn.classList.toggle('hidden-mode', !playerVisible);
+  }
+
+  // ─── ENTER SITE ───
+  function enterSite() {
+    audio.play().catch(() => {});
+    isPlaying = true;
+    playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    document.querySelectorAll('.wave-bar').forEach(b => b.classList.add('playing'));
+    document.getElementById('entry-overlay').classList.add('hide');
+    setTimeout(() => {
+      document.getElementById('ch-0').classList.add('visible');
+    }, 600);
+  }
+</script>
+</body>
+</html>
